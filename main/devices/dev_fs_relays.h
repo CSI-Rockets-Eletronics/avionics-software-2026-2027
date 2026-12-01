@@ -49,7 +49,7 @@ class DevFsRelays : public Device {
     // FIRE timing (starts after ENGINE_PRIME)
     const MS kFireIgniterOnDelayMs = 3000;            // Igniter fires immediately
     const MS kFireIgniterOffDelayMs = 3500;         // 500ms pulse
-    const MS kFireRunOpenDelayMs = 10000;           // Wait 10s after igniter on, then open run (T-0:00)
+    const MS kFireRunOpenDelayMs = 10000;           // Open run 10s after entering FIRE (7s after igniter on) (T-0:00)
     const MS kFireBackToStandbyDelayMs = 30000;    // 30s total
 
     // SAFETY: Maximum igniter pulse duration - NEVER exceed this
