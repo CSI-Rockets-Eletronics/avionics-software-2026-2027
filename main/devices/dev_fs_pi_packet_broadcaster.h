@@ -1,5 +1,3 @@
-#include <MPU9255.h>
-
 #include "avionics.h"
 #include "packets.h"
 #include "utils.h"
@@ -15,7 +13,45 @@ class DevFsPiPacketBroadcaster : public Device {
         Serial.println("    DevFsPiPacketBroadcaster::Setup() - Complete");
     }
 
-    void Loop() override { pi_packet_reader.Tick(); }
+    void Loop() override {
+        pi_packet_reader.Tick();
+
+        // Forward telemetry packets from other devices to Pi
+        FsLoxGn2TransducersPacket transducers_packet;
+        FsStatePacket state_packet;
+        FsThermocouplesPacket thermo_packet;
+        CapFillPacket cap_fill_packet;
+
+        constexpr int kMaxMessagesPerLoop = 100;
+        for (int i = 0; i < kMaxMessagesPerLoop; i++) {
+            int result = Receive(&transducers_packet, &state_packet,
+                                 &thermo_packet, &cap_fill_packet);
+            if (result == -1) break;
+
+            switch (result) {
+                case 0:
+                    SendToPi(transducers_packet);
+                    break;
+                case 1:
+                    SendToPi(state_packet);
+                    break;
+                case 2:
+                    SendToPi(thermo_packet);
+                    break;
+                case 3:
+                    SendToPi(cap_fill_packet);
+                    break;
+            }
+        }
+    }
+
+    template <typename T>
+    void SendToPi(const T& data) {
+        const uint8_t* data_ptr = reinterpret_cast<const uint8_t*>(&data);
+        Serial2.write(data_ptr, sizeof(data));
+        Serial2.write(0xAA);
+        Serial2.write(0x55);
+    }
 
     void OnPiPacket(const uint8_t* buffer, size_t size) {
         Serial.print("[PI RX] Received packet from Raspberry Pi, size: ");
@@ -41,14 +77,9 @@ class DevFsPiPacketBroadcaster : public Device {
             Serial.println("[PI RX] Sending to DevFsLoxGn2Transducers (local)");
             Send(DeviceType::DevFsLoxGn2Transducers, *command_packet);
 
-            // First ESP-NOW send - no delay needed before it since nothing is in-flight
-            Serial.println("[PI RX] Sending to DevFsRelays (ESP-NOW)");
+            // Send to relays (ESP-NOW for now, will be UART later)
+            Serial.println("[PI RX] Sending to DevFsRelays");
             Send(DeviceType::DevFsRelays, *command_packet);
-            delay(kSendWaitMs);  // wait for DevFsRelays ESP-NOW to complete
-
-            // Second ESP-NOW send
-            Serial.println("[PI RX] Sending to DevFsInjectorTransducers (ESP-NOW)");
-            Send(DeviceType::DevFsInjectorTransducers, *command_packet);
 
             Serial.println("[PI RX] Command broadcast complete");
         } else {
@@ -62,10 +93,10 @@ class DevFsPiPacketBroadcaster : public Device {
     // time to allow Send() to complete
     static const int kSendWaitMs = 500;
 
-    static const int kPiSerialRxPin = 18;  // ESP32 RX <- Pi TX
-    static const int kPiSerialTxPin = 8;   // ESP32 TX -> Pi RX
+    static const int kPiSerialRxPin = 15;  // ESP32 RX <- Pi TX (FsPower UART2)
+    static const int kPiSerialTxPin = 7;   // ESP32 TX -> Pi RX (FsPower UART2)
 
-    static const unsigned long kPiSerialBaud = 230400;  // Increased from 115200 for higher bandwidth
+    static const unsigned long kPiSerialBaud = 2000000;  // 2Mbaud for Pi link
 
     // just VS code intellisense being dumb; Serial2 is accessible globally
     HardwareSerial Serial2{2};

@@ -9,6 +9,7 @@
 
 namespace avionics {
 
+// MAC address class - used for node identification at boot
 class MacAddress {
    public:
     MacAddress();
@@ -26,12 +27,15 @@ class MacAddress {
 
 using ReceiveCallback = std::function<void(uint8_t* data, int len)>;
 
-// Assumes `WiFi.mode(WIFI_STA)` has been called.
+// Get this device's MAC address (used for node identification)
 MacAddress GetThisMacAddress();
 
-void EspNowSetup(ReceiveCallback on_receive);
+// UART link setup - initializes inter-node communication
+void UartLinkSetup(ReceiveCallback on_receive, const std::string& node_name);
 
-void EspNowSend(const MacAddress& to_address, const uint8_t* bytes, size_t len);
+// Send data to another node via UART
+// Message format: [data][0xAA][0x55]
+void UartSend(const uint8_t* bytes, size_t len);
 
 }  // namespace avionics
 

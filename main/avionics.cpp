@@ -1,16 +1,18 @@
 #include "avionics.h"
 
 #include <Arduino.h>
-#include <esp_now.h>
 
 #include <unordered_map>
+
+#include "comms.h"
 
 namespace avionics {
 
 static const int kQueueNumEntries = 256;  // Increased from 128 to handle high-frequency cap fill packets (100 Hz) + other telemetry
 
 // entry format: [len][data], where len is a uint8_t
-static const int kQueueEntrySize = sizeof(uint8_t) + ESP_NOW_MAX_DATA_LEN;
+static const int kMaxMessageLen = 250;
+static const int kQueueEntrySize = sizeof(uint8_t) + kMaxMessageLen;
 
 static const int kDeviceLoopTaskStackSize = 4 * 1024;  // 4KB
 static const int kDeviceLoopTaskCore = 0;
@@ -48,20 +50,21 @@ void Device::QueueReceive(const uint8_t* bytes, size_t len) {
 void Device::Die(const char* msg) { avionics::Die(msg); }
 
 void Device::Send(DeviceType to_device, const uint8_t* bytes, size_t len) {
-    auto maybe_to_node = Node::FindNode(to_device);
-    if (!maybe_to_node) {
-        Serial.println("Send: Node not found, ignoring...");
-        return;
-    }
-    auto& to_node = maybe_to_node->get();
-
     // packet format: [DeviceType][data]
     size_t dev_header_len = sizeof(DeviceType);
     uint8_t buf[dev_header_len + len];
     memcpy(buf, &to_device, dev_header_len);
     memcpy(buf + dev_header_len, bytes, len);
 
-    EspNowSend(to_node.mac_address, buf, sizeof(buf));
+    // Check if device is on this node - route locally
+    auto maybe_dev = Node::FindDevice(to_device);
+    if (maybe_dev) {
+        maybe_dev->get().QueueReceive(bytes, len);
+        return;
+    }
+
+    // Send via UART to adjacent node
+    UartSend(buf, sizeof(buf));
 }
 
 bool Device::Receive(uint8_t* out, size_t len, bool put_back_if_len_mismatch) {
@@ -94,11 +97,10 @@ void _register::RegisterDeviceFactory(
 }
 
 Node::Node(std::string name, MacAddress mac_address,
-           std::vector<DeviceType> device_types, bool use_esp_now)
+           std::vector<DeviceType> device_types)
     : name(name),
       mac_address(mac_address),
-      device_types(device_types),
-      use_esp_now(use_esp_now) {
+      device_types(device_types) {
     all_nodes.push_back(this);
 }
 
@@ -205,18 +207,17 @@ void Node::OnReceive(uint8_t* bytes, size_t len) {
         return;
     }
 
-    DeviceType from_device = *reinterpret_cast<const DeviceType*>(bytes);
-    // Serial.print("[DEVICE RX] Packet queued for device type: ");
-    // Serial.println(static_cast<int>(from_device));
+    DeviceType to_device = *reinterpret_cast<const DeviceType*>(bytes);
 
-    auto maybe_dev = FindDevice(from_device);
-    if (!maybe_dev) {
-        // Serial.println("Device not found, ignoring...");
-        return;
+    auto maybe_dev = FindDevice(to_device);
+    if (maybe_dev) {
+        // Device is on this node - deliver locally
+        maybe_dev->get().QueueReceive(bytes + sizeof(DeviceType),
+                                       len - sizeof(DeviceType));
+    } else {
+        // Device not on this node - forward via UART
+        UartSend(bytes, len);
     }
-    auto& dev = maybe_dev->get();
-
-    dev.QueueReceive(bytes + sizeof(DeviceType), len - sizeof(DeviceType));
 }
 
 }  // namespace avionics

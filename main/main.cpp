@@ -1,10 +1,8 @@
 #include <Arduino.h>
-#include <WiFi.h>
 
 #include "comms.h"
 #include "deviceindex.h"
 #include "nodeconfig.h"
-#include "ota.h"
 
 using namespace avionics;
 
@@ -25,9 +23,6 @@ extern "C" void app_main() {
         delay(500);
     }
 
-    Serial.println("Setting WiFi mode to STA");
-    WiFi.mode(WIFI_STA);
-
     Serial.println("Getting MAC address");
     MacAddress this_mac_address = GetThisMacAddress();
     Serial.print("This MAC: ");
@@ -44,13 +39,10 @@ extern "C" void app_main() {
     Serial.print("Node found: ");
     Serial.println(this_node.name.c_str());
 
-    // ota::CheckForUpdate(this_node.name);
-
-    if (this_node.use_esp_now) {
-        Serial.println("Setting up ESP-NOW");
-        EspNowSetup([](auto data, auto len) { Node::OnReceive(data, len); });
-        Serial.println("ESP-NOW setup complete");
-    }
+    Serial.println("Setting up UART link");
+    UartLinkSetup([](auto data, auto len) { Node::OnReceive(data, len); },
+                  this_node.name);
+    Serial.println("UART link setup complete");
 
     Serial.println("Initialization complete - all readings ready");
     Serial.println("Starting device tasks...");

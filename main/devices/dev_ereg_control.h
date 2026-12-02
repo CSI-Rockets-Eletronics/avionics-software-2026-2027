@@ -46,12 +46,10 @@ class DevEregControl : public Device {
             return;
         }
 
-        // Read active transducers only (copv_1, oxtank_2)
-        // copv_2 and oxtank_1 are disabled for maximum speed
-        float upper_1_psi = transducers_->copv_1.GetLatestPsi();
-        // float upper_2_psi = transducers_->copv_2.GetLatestPsi();  // DISABLED
-        //float lower_1_psi = transducers_->oxtank_1.GetLatestPsi();
-        float lower_2_psi = transducers_->oxtank_2.GetLatestPsi();
+        // FW2026: Read PT channels via accessors configured in fs_board_config.h
+        // kEregUpperPt and kEregLowerPt define which PT channels are used
+        float upper_1_psi = transducers_->GetEregUpperChannel().GetLatestPsi();
+        float lower_2_psi = transducers_->GetEregLowerChannel().GetLatestPsi();
 
         // NaN check: if any active transducer returns NaN, close immediately
         /*

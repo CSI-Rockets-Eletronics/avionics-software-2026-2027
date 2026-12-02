@@ -10,9 +10,9 @@ Baseline snapshot for FW2026 improvement pass. All changes will be compared agai
 
 ## Build Environment
 
-**ESP-IDF Version:** _(to be filled after build)_
+**ESP-IDF Version: 5.1.5** _(to be filled after build)_
 **arduino-esp32 Version:** _(to be filled after build)_
-**Build Date:** _(to be filled)_
+**Build Date: 11/27/2026** _(to be filled)_
 
 ## Submodule Status
 
@@ -44,7 +44,18 @@ _(To be filled after running: idf.py build 2>&1 | grep -c "warning:")_
 _(To be filled after running: idf.py size)_
 
 ```
-(Paste idf.py size output here)
+Total sizes:
+Used static IRAM:   16383 bytes (      1 remain, 100.0% used)
+      .text size:   15356 bytes
+   .vectors size:    1027 bytes
+Used stat D/IRAM:  121275 bytes ( 224581 remain, 35.1% used)
+      .data size:   18828 bytes
+      .bss  size:   24480 bytes
+      .text size:   77967 bytes
+Used Flash size :  964435 bytes
+           .text:  769179 bytes
+         .rodata:  195000 bytes
+Total image size: 1077613 bytes (.bin may be padded larger)
 ```
 
 Expected output format:

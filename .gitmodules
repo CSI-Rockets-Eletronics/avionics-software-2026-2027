@@ -1,18 +1,6 @@
-[submodule "components/DHT-sensor-library/DHT-sensor-library"]
-	path = components/DHT-sensor-library/DHT-sensor-library
-	url = https://github.com/adafruit/DHT-sensor-library.git
-[submodule "components/MPU9255-Arduino-Library/MPU9255-Arduino-Library"]
-	path = components/MPU9255-Arduino-Library/MPU9255-Arduino-Library
-	url = https://github.com/Bill2462/MPU9255-Arduino-Library.git
 [submodule "components/Adafruit_Sensor/Adafruit_Sensor"]
 	path = components/Adafruit_Sensor/Adafruit_Sensor
 	url = https://github.com/adafruit/Adafruit_Sensor.git
-[submodule "components/RadioHead/RadioHead"]
-	path = components/RadioHead/RadioHead
-	url = https://github.com/CSI-Rockets-Eletronics/RadioHead.git
-[submodule "components/Adafruit_GPS/Adafruit_GPS"]
-	path = components/Adafruit_GPS/Adafruit_GPS
-	url = https://github.com/adafruit/Adafruit_GPS.git
 [submodule "components/Adafruit_ADS1X15/Adafruit_ADS1X15"]
 	path = components/Adafruit_ADS1X15/Adafruit_ADS1X15
 	url = https://github.com/adafruit/Adafruit_ADS1X15.git
@@ -28,3 +16,15 @@
 [submodule "components/SparkFun_MCP9600_Arduino_Library/SparkFun_MCP9600_Arduino_Library"]
 	path = components/SparkFun_MCP9600_Arduino_Library/SparkFun_MCP9600_Arduino_Library
 	url = https://github.com/sparkfun/SparkFun_MCP9600_Arduino_Library.git
+[submodule "ADS131M08_ESP32"]
+	path = ADS131M08_ESP32
+	url = https://github.com/WiseZenn/ADS131M08_ESP32.git
+[submodule "components/ADS131M08_ESP32/ADS131M08_ESP32"]
+	path = components/ADS131M08_ESP32/ADS131M08_ESP32
+	url = https://github.com/WiseZenn/ADS131M08_ESP32.git
+[submodule "components/PUADS124S08/PUADS124S08"]
+	path = components/PUADS124S08/PUADS124S08
+	url = https://github.com/Propulsion-UNAM/PUADS124S08.git
+[submodule "components/thermocouple/thermocouple"]
+	path = components/thermocouple/thermocouple
+	url = https://github.com/apieum/thermocouple.git
