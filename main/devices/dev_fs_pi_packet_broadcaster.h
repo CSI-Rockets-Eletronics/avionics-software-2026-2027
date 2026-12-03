@@ -1,3 +1,5 @@
+#pragma once
+
 #include "avionics.h"
 #include "fs_board_config.h"
 #include "packets.h"
@@ -18,38 +20,51 @@ class DevFsPiPacketBroadcaster : public Device {
 
         // Forward telemetry packets from other devices to Pi
         // Note: Receive matches by size, all packet sizes must be unique
-        FsPressureTransducersPacket transducers_packet;  // 51 bytes
-        FsStatePacket state_packet;                     // 14 bytes
-        FsThermocouplesPacket thermo_packet;           // 25 bytes
-        CapFillPacket cap_fill_packet;                  // 17 bytes
-        // FW2026: Health packets
-        FsPowerHealthPacket power_health_packet;        // 100 bytes
-        FsAnalogHealthPacket analog_health_packet;      // 89 bytes
+        // FW2026: Updated packet types
+        FsPtsPacket pts_packet;                         // 72 bytes - 16 PT channels as PSI
+        FsTcsPacket tcs_packet;                         // 37 bytes - 6 TC + CJC + open_mask
+        FsEregPacket ereg_packet;                       // 27 bytes - eReg state
+        FsStatePacket state_packet;                     // 14 bytes - relay states
+        CapFillPacket cap_fill_packet;                  // 17 bytes - cap fill sensor
+        FsPtsRawPacket pts_raw_packet;                  // 252 bytes - raw 24-bit PT codes
+        FsPtCalPacket pt_cal_packet;                    // 200 bytes - PT calibration
+        FsPowerHealthPacket power_health_packet;        // 100 bytes - FsPower health
+        FsAnalogHealthPacket analog_health_packet;      // 89 bytes - FsAnalog health
 
         constexpr int kMaxMessagesPerLoop = 100;
         for (int i = 0; i < kMaxMessagesPerLoop; i++) {
-            int result = Receive(&transducers_packet, &state_packet,
-                                 &thermo_packet, &cap_fill_packet,
+            int result = Receive(&pts_packet, &tcs_packet, &ereg_packet,
+                                 &state_packet, &cap_fill_packet,
+                                 &pts_raw_packet, &pt_cal_packet,
                                  &power_health_packet, &analog_health_packet);
             if (result == -1) break;
 
             switch (result) {
                 case 0:
-                    SendToPi(transducers_packet);
+                    SendToPi(pts_packet);
                     break;
                 case 1:
-                    SendToPi(state_packet);
+                    SendToPi(tcs_packet);
                     break;
                 case 2:
-                    SendToPi(thermo_packet);
+                    SendToPi(ereg_packet);
                     break;
                 case 3:
-                    SendToPi(cap_fill_packet);
+                    SendToPi(state_packet);
                     break;
                 case 4:
-                    SendToPi(power_health_packet);
+                    SendToPi(cap_fill_packet);
                     break;
                 case 5:
+                    SendToPi(pts_raw_packet);
+                    break;
+                case 6:
+                    SendToPi(pt_cal_packet);
+                    break;
+                case 7:
+                    SendToPi(power_health_packet);
+                    break;
+                case 8:
                     SendToPi(analog_health_packet);
                     break;
             }

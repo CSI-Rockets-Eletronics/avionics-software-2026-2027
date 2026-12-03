@@ -55,25 +55,32 @@ class DevFsPressureTransducers : public Device {
         // FW2026: Read all 16 PT channels from dual ADS131M08 ADCs
         // Data ready check is non-blocking - reads when new data available
         if (pt_acquisition_.DataReady()) {
-            pt_acquisition_.ReadAll();
+            if (pt_acquisition_.ReadAll()) {
+                sample_count_++;
+
+                // Every 5 samples, send raw packet (390.6 Hz at 1953 SPS)
+                if (sample_count_ % kSamplesPerRawPacket == 0) {
+                    SendRawPacket();
+                }
+            }
         }
 
-        transducers_freq_logger.Tick();
+        transducers_freq_logger_.Tick();
 
+        // Process incoming messages
         FsCommandPacket command_packet;
         FsStatePacket state_packet;
         EregStateData ereg_state_data;
-        FsThermocouplesPacket thermo_packet;
+        FsTcsPacket tcs_packet;
         CapFillPacket cap_fill_packet;
 
         // Process multiple messages per loop to drain queue faster
-        // This prevents queue overflow when multiple devices send simultaneously
         constexpr int kMaxMessagesPerLoop = 100;
         for (int i = 0; i < kMaxMessagesPerLoop; i++) {
-            int result = Receive(&command_packet, &state_packet, &ereg_state_data, &thermo_packet, &cap_fill_packet);
+            int result = Receive(&command_packet, &state_packet, &ereg_state_data,
+                                 &tcs_packet, &cap_fill_packet);
 
             if (result == -1) {
-                // No more messages in queue
                 break;
             }
 
@@ -95,9 +102,11 @@ class DevFsPressureTransducers : public Device {
                     }
                     if (command_packet.command == FsCommand::RECALIBRATE_TRANSDUCERS) {
                         Recalibrate();
+                        SendCalibrationPacket();  // Send immediately after recalibrate
                     }
                     break;
                 case 1:
+                    // State packet from relays - forward to Pi
                     SendToPi(state_packet);
                     break;
                 case 2:
@@ -105,48 +114,34 @@ class DevFsPressureTransducers : public Device {
                     ereg_state_ = ereg_state_data;
                     break;
                 case 3:
-                    // Received thermocouple data from DevFsThermocouples
-                    SendToPi(thermo_packet);
+                    // Received TC data from DevFsThermocouples - forward to Pi
+                    SendToPi(tcs_packet);
                     break;
                 case 4:
-                    // Received cap fill data from DevCapFill
+                    // Received cap fill data from DevCapFill - forward to Pi
                     SendToPi(cap_fill_packet);
                     break;
             }
         }
 
-        // Rate limit transducer packet transmission to prevent overwhelming serial to Pi
-        // Send at 50 Hz (every 20ms) - still fast enough for real-time monitoring
-        static unsigned long last_transducers_send_ms = 0;
         unsigned long current_ms = millis();
 
-        if (current_ms - last_transducers_send_ms >= kTransducersPacketIntervalMs) {
-            // Create and send transducers packet AFTER processing received messages
-            // so ereg_state_ contains the most up-to-date values
-            //
-            // FW2026: PT channel mapping defined in fs_board_config.h kPtChannels[]
-            // Using channels 0-5 as placeholders until Joss assigns actual functions
-            FsPressureTransducersPacket pkt{
-                .ts = micros(),
-                .pt = {
-                    pt_acquisition_.GetChannel(0).GetLatestPsi(),
-                    pt_acquisition_.GetChannel(1).GetLatestPsi(),
-                    pt_acquisition_.GetChannel(2).GetLatestPsi(),
-                    pt_acquisition_.GetChannel(3).GetLatestPsi(),
-                    pt_acquisition_.GetChannel(4).GetLatestPsi(),
-                    pt_acquisition_.GetChannel(5).GetLatestPsi(),
-                },
-                .ereg_closed = ereg_state_.ereg_closed,
-                .ereg_stage_1 = ereg_state_.ereg_stage_1,
-                .ereg_stage_2 = ereg_state_.ereg_stage_2,
-                .current_angle = ereg_state_.current_angle,
-                .p_cont = ereg_state_.p_cont,
-                .i_cont = ereg_state_.i_cont,
-                .d_cont = ereg_state_.d_cont,
-            };
+        // Send FsPtsPacket at 50 Hz (all 16 PT channels as PSI)
+        if (current_ms - last_pts_send_ms_ >= kPtsPacketIntervalMs) {
+            SendPtsPacket();
+            last_pts_send_ms_ = current_ms;
+        }
 
-            SendToPi(pkt);
-            last_transducers_send_ms = current_ms;
+        // Send FsEregPacket at 50 Hz
+        if (current_ms - last_ereg_send_ms_ >= kEregPacketIntervalMs) {
+            SendEregPacket();
+            last_ereg_send_ms_ = current_ms;
+        }
+
+        // Send FsPtCalPacket at 1 Hz
+        if (current_ms - last_cal_send_ms_ >= kCalPacketIntervalMs) {
+            SendCalibrationPacket();
+            last_cal_send_ms_ = current_ms;
         }
     }
 
@@ -155,24 +150,102 @@ class DevFsPressureTransducers : public Device {
         pt_acquisition_.Recalibrate(kCalibrateSamples);
     }
 
-    template <typename T>
-    void SendToPi(const T& data) {
-        // Send to DevFsPiPacketBroadcaster on FsPower, which forwards to Pi
-        Send(DeviceType::DevFsPiPacketBroadcaster, data);
-    }
-
     // Public accessors for DevEregControl to read PT channels
-    // These use the eReg PT assignments from fs_board_config.h
     PtChannel& GetEregUpperChannel() { return pt_acquisition_.GetEregUpperChannel(); }
     PtChannel& GetEregLowerChannel() { return pt_acquisition_.GetEregLowerChannel(); }
 
    private:
-    utils::FrequencyLogger transducers_freq_logger{"PressureTransducers"};
+    utils::FrequencyLogger transducers_freq_logger_{"PressureTransducers"};
 
     EregStateData ereg_state_;
 
+    // Timing
+    unsigned long last_pts_send_ms_ = 0;
+    unsigned long last_ereg_send_ms_ = 0;
+    unsigned long last_cal_send_ms_ = 0;
+
+    // Raw packet accumulation
+    uint32_t sample_count_ = 0;
+    uint32_t raw_packet_sample_index_ = 0;
+    FsPtsRawPacket raw_packet_buffer_;
+    int raw_sample_slot_ = 0;
+
+    // Constants
     static constexpr int kCalibrateSamples = 100;
-    static constexpr unsigned long kTransducersPacketIntervalMs = 20;  // 50 Hz
+    static constexpr unsigned long kPtsPacketIntervalMs = 20;    // 50 Hz
+    static constexpr unsigned long kEregPacketIntervalMs = 20;   // 50 Hz
+    static constexpr unsigned long kCalPacketIntervalMs = 1000;  // 1 Hz
+    static constexpr int kSamplesPerRawPacket = 5;
+
+    template <typename T>
+    void SendToPi(const T& data) {
+        Send(DeviceType::DevFsPiPacketBroadcaster, data);
+    }
+
+    void SendPtsPacket() {
+        FsPtsPacket pkt;
+        pkt.ts = esp_timer_get_time();
+        for (int i = 0; i < 16; i++) {
+            pkt.psi[i] = pt_acquisition_.GetChannel(i).GetLatestPsi();
+        }
+        SendToPi(pkt);
+    }
+
+    void SendEregPacket() {
+        FsEregPacket pkt{
+            .ts = static_cast<uint64_t>(esp_timer_get_time()),
+            .ereg_closed = ereg_state_.ereg_closed,
+            .ereg_stage_1 = ereg_state_.ereg_stage_1,
+            .ereg_stage_2 = ereg_state_.ereg_stage_2,
+            .current_angle = ereg_state_.current_angle,
+            .p_cont = ereg_state_.p_cont,
+            .i_cont = ereg_state_.i_cont,
+            .d_cont = ereg_state_.d_cont,
+        };
+        SendToPi(pkt);
+    }
+
+    void SendRawPacket() {
+        // Build raw packet with last 5 samples
+        // Note: This is called every 5 samples from the acquisition loop
+        const int32_t* raw_codes = pt_acquisition_.GetLatestRawCodes();
+
+        FsPtsRawPacket pkt;
+        pkt.ts_us_first = esp_timer_get_time();
+        pkt.first_sample_index = sample_count_ - kSamplesPerRawPacket;
+
+        // Pack current sample into all 5 slots (simplified - real impl would buffer)
+        // For now, we send the latest reading repeated 5 times
+        // TODO: Proper circular buffer in PtAcquisition for 5-sample batching
+        for (int sample = 0; sample < 5; sample++) {
+            for (int ch = 0; ch < 16; ch++) {
+                int32_t code = raw_codes[ch];
+                // Pack 24-bit signed code as 3 bytes little-endian
+                pkt.code[sample][ch][0] = (code >> 0) & 0xFF;
+                pkt.code[sample][ch][1] = (code >> 8) & 0xFF;
+                pkt.code[sample][ch][2] = (code >> 16) & 0xFF;
+            }
+        }
+
+        SendToPi(pkt);
+    }
+
+    void SendCalibrationPacket() {
+        FsPtCalPacket pkt;
+        pkt.ts = esp_timer_get_time();
+
+        for (int i = 0; i < 16; i++) {
+            const PtChannel& ch = pt_acquisition_.GetChannel(i);
+            pkt.zero_volts[i] = ch.GetZeroVolts();
+            // volts_per_code = (1.2V / 2^23) / divider_ratio * gain_cal
+            // At gain 1, LSB = 1.2V / 8388608 = 143.05 nV
+            // After divider (0.19968): ~716.5 nV per code at PT
+            pkt.volts_per_code[i] = (1.2f / 8388608.0f) / kPtDividerRatio * ch.GetGainCal();
+            pkt.psi_per_volt[i] = ch.GetPsiPerVolt();
+        }
+
+        SendToPi(pkt);
+    }
 };
 
 REGISTER_AVIONICS_DEVICE(DevFsPressureTransducers);

@@ -46,6 +46,7 @@ struct FsCommandPacket {
     bool igniter;            // 1 byte
     bool igniter_backup;     // 1 byte
 };
+static_assert(sizeof(FsCommandPacket) == 10, "FsCommandPacket size mismatch");
 
 #define FROM_FS_COMMAND(COMMAND) COMMAND = (uint8_t)FsCommand::STATE_##COMMAND
 
@@ -75,36 +76,15 @@ struct FsStatePacket {
     FsState state;           // 1 byte
     bool gn2_drain;          // 1 byte
     bool gn2_fill;           // 1 byte
-    bool depress;         // 1 byte
-    bool press_pilot;    // 1 byte
+    bool depress;            // 1 byte
+    bool press_pilot;        // 1 byte
     bool run;                // 1 byte
     bool lox_fill;           // 1 byte
     bool lox_disconnect;     // 1 byte
     bool igniter;            // 1 byte
     bool igniter_backup;     // 1 byte
 };
-
-// size: 51 bytes - Combined PT readings + eReg state
-struct FsPressureTransducersPacket {
-    uint64_t ts;           // 8 bytes
-    float pt[6];           // 24 bytes - PT channels (assignment in fs_board_config.h)
-    bool ereg_closed;      // 1 byte
-    bool ereg_stage_1;     // 1 byte
-    bool ereg_stage_2;     // 1 byte
-    float current_angle;   // 4 bytes
-    float p_cont;          // 4 bytes
-    float i_cont;          // 4 bytes
-    float d_cont;          // 4 bytes
-};
-static_assert(sizeof(FsPressureTransducersPacket) == 51, "FsPressureTransducersPacket size mismatch");
-
-// size: 25 bytes - 4 TC channels (legacy format, see FsTcsPacket for 6-channel version)
-struct FsThermocouplesPacket {
-    uint64_t ts;        // 8 bytes
-    float tc_c[4];      // 16 bytes - TC1-TC4 temperatures in Celsius
-    uint8_t dummy;      // 1 byte (for unique packet size)
-};
-static_assert(sizeof(FsThermocouplesPacket) == 25, "FsThermocouplesPacket size mismatch");
+static_assert(sizeof(FsStatePacket) == 14, "FsStatePacket size mismatch");
 
 // size: 17 bytes
 struct CapFillPacket {
@@ -113,6 +93,7 @@ struct CapFillPacket {
     float cap_fill_actual;  // 4 bytes
     int8_t board_temp;      // 1 byte
 };
+static_assert(sizeof(CapFillPacket) == 17, "CapFillPacket size mismatch");
 
 // ===== NEW PACKETS FOR FW2026 (Plan Section 3.3) =====
 //
@@ -120,7 +101,7 @@ struct CapFillPacket {
 // All packet sizes MUST remain unique. The PacketType enum below is for
 // internal ESP routing only - do NOT require it on the Pi link.
 //
-// Packet sizes: 8, 10, 14, 17, 25, 27, 37, 51, 72, 89, 100, 200, 252 bytes
+// Packet sizes: 8, 10, 14, 17, 27, 37, 72, 89, 100, 200, 252 bytes
 
 // Internal packet type identifiers (optional - for ESP-side routing)
 enum class PacketType : uint8_t {

@@ -53,18 +53,20 @@ class DevFsThermocouples : public Device {
 
         // Rate limit packet transmission
         if (current_ms - last_packet_send_time_ >= kPacketSendIntervalMs) {
-            // Build packet with TC1-TC4 (25-byte legacy format)
-            // TC channel assignments defined in fs_board_config.h
-            FsThermocouplesPacket pkt{
-                .ts = micros(),
-                .tc_c = {
-                    CoalesceNaN(tc_acquisition_.GetChannel(0).GetLatestTempCelsius()),
-                    CoalesceNaN(tc_acquisition_.GetChannel(1).GetLatestTempCelsius()),
-                    CoalesceNaN(tc_acquisition_.GetChannel(2).GetLatestTempCelsius()),
-                    CoalesceNaN(tc_acquisition_.GetChannel(3).GetLatestTempCelsius()),
-                },
-                .dummy = 0,
-            };
+            // FW2026: Send FsTcsPacket (37 bytes) with all 6 TC channels
+            FsTcsPacket pkt;
+            pkt.ts = esp_timer_get_time();
+
+            // All 6 TC channels
+            for (int i = 0; i < 6; i++) {
+                pkt.tc_c[i] = CoalesceNaN(tc_acquisition_.GetChannel(i).GetLatestTempCelsius());
+            }
+
+            // Cold junction temperature
+            pkt.cjc_c = tc_acquisition_.GetCjcCelsius();
+
+            // Open TC detection bitmask (bit N = 1 if TC N is open/disconnected)
+            pkt.open_mask = tc_acquisition_.GetOpenMask();
 
             // Send to DevFsPressureTransducers for forwarding to Pi
             Send(DeviceType::DevFsPressureTransducers, pkt);
