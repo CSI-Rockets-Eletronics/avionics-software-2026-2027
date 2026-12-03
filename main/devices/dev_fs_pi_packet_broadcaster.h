@@ -80,17 +80,17 @@ class DevFsPiPacketBroadcaster : public Device {
             Serial.print("[PI RX] Broadcasting FsCommandPacket to other nodes, command: ");
             Serial.println(static_cast<int>(command_packet->command));
 
-            // relays has the highest priority
-            // Local - no delays needed between these
-            Serial.println("[PI RX] Sending to DevEregControl (local)");
+            // Send to devices - Send() auto-routes local vs UART
+            // DevFsRelays is LOCAL (same ESP - FsPower)
+            // DevEregControl and DevFsPressureTransducers are REMOTE (FsAnalog via UART)
+            Serial.println("[PI RX] Sending to DevFsRelays (local)");
+            Send(DeviceType::DevFsRelays, *command_packet);
+
+            Serial.println("[PI RX] Sending to DevEregControl (via UART)");
             Send(DeviceType::DevEregControl, *command_packet);
 
-            Serial.println("[PI RX] Sending to DevFsPressureTransducers (local)");
+            Serial.println("[PI RX] Sending to DevFsPressureTransducers (via UART)");
             Send(DeviceType::DevFsPressureTransducers, *command_packet);
-
-            // Send to relays (ESP-NOW for now, will be UART later)
-            Serial.println("[PI RX] Sending to DevFsRelays");
-            Send(DeviceType::DevFsRelays, *command_packet);
 
             Serial.println("[PI RX] Command broadcast complete");
         } else {
@@ -101,19 +101,9 @@ class DevFsPiPacketBroadcaster : public Device {
     }
 
    private:
-    // time to allow Send() to complete
-    static const int kSendWaitMs = 500;
-
-    static const int kPiSerialRxPin = 15;  // ESP32 RX <- Pi TX (FsPower UART2)
-    static const int kPiSerialTxPin = 7;   // ESP32 TX -> Pi RX (FsPower UART2)
-
-    static const unsigned long kPiSerialBaud = 2000000;  // 2Mbaud for Pi link
-
-    // just VS code intellisense being dumb; Serial2 is accessible globally
+    // Serial2 for Pi communication (pins defined in fs_board_config.h)
     HardwareSerial Serial2{2};
 
-    // assumes Serial2 is initialized elsewhere to communicate with the
-    // Raspberry Pi
     utils::SerialPacketReader pi_packet_reader{
         Serial2, [this](const uint8_t* buffer, size_t size) {
             OnPiPacket(buffer, size);

@@ -110,7 +110,7 @@ class DevCapFill : public Device {
         };
 
         // Send via ESP-NOW to gn2transducers node
-        Send(DeviceType::DevFsLoxGn2Transducers, cap_fill_packet);
+        Send(DeviceType::DevFsPressureTransducers, cap_fill_packet);
 
         freq_logger.Tick();
 

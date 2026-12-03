@@ -7,7 +7,7 @@
 #include "avionics.h"
 #include "packets.h"
 #include "utils.h"
-#include "dev_fs_lox_gn2_transducers.h"
+#include "dev_fs_pressure_transducers.h"
 
 using namespace avionics;
 
@@ -25,11 +25,11 @@ class DevEregControl : public Device {
         g_servo_.attach(kServoPin, kPulseMinUs, kPulseMaxUs);
 
         // Get reference to transducers device
-        auto maybe_device = Node::FindDevice(DeviceType::DevFsLoxGn2Transducers);
+        auto maybe_device = Node::FindDevice(DeviceType::DevFsPressureTransducers);
         if (!maybe_device) {
             Die("EREG: Cannot find transducers device!");
         }
-        transducers_ = static_cast<DevFsLoxGn2Transducers*>(&maybe_device.value().get());
+        transducers_ = static_cast<DevFsPressureTransducers*>(&maybe_device.value().get());
     }
 
     void Loop() override {
@@ -242,7 +242,7 @@ class DevEregControl : public Device {
             .d_cont = d_cont_,
         };
 
-        Send(DeviceType::DevFsLoxGn2Transducers, ereg_state_data);
+        Send(DeviceType::DevFsPressureTransducers, ereg_state_data);
     }
 
     // ===== PID Execution =====
@@ -415,7 +415,7 @@ class DevEregControl : public Device {
     Servo g_servo_;
 
     // Pointer to transducers device for reading pressure data
-    DevFsLoxGn2Transducers* transducers_ = nullptr;
+    DevFsPressureTransducers* transducers_ = nullptr;
 
     // State
     EregState current_state_ = EREG_CLOSED;

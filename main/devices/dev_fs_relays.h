@@ -427,7 +427,7 @@ class DevFsRelays : public Device {
             .igniter_backup = relay_states.igniter_backup,
         };
 
-        Send(DeviceType::DevFsLoxGn2Transducers, state_packet);
+        Send(DeviceType::DevFsPressureTransducers, state_packet);
     }
 };
 
