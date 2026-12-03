@@ -18,8 +18,10 @@ enum class DeviceType {
     // sort alphabetically
     DevCapFill,
     DevEregControl,
-    DevFsLoxGn2Transducers,
+    DevFsAnalogHealth,         // FW2026 health monitoring
     DevFsPiPacketBroadcaster,
+    DevFsPowerHealth,          // FW2026 health monitoring
+    DevFsPressureTransducers,  // FW2026: renamed from DevFsLoxGn2Transducers
     DevFsRelays,
     DevFsThermocouples,
 };

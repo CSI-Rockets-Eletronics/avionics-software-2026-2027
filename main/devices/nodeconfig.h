@@ -11,6 +11,7 @@ static Node fs_power{
     {
         DeviceType::DevFsRelays,
         DeviceType::DevFsPiPacketBroadcaster,  // Pi link now on FsPower
+        DeviceType::DevFsPowerHealth,          // FW2026: health monitoring
     },
 };
 
@@ -18,9 +19,10 @@ static Node fs_analog{
     "FsAnalog",
     MacAddress{"50:78:7d:35:20:48"},
     {
-        DeviceType::DevFsLoxGn2Transducers,
+        DeviceType::DevFsPressureTransducers,
         DeviceType::DevEregControl,
-        DeviceType::DevFsThermocouples,  // Moved from FsPower
+        DeviceType::DevFsThermocouples,
+        DeviceType::DevFsAnalogHealth,
     },
 };
 

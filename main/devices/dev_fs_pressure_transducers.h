@@ -7,7 +7,7 @@
 
 using namespace avionics;
 
-// Shared struct used by both DevFsLoxGn2Transducers and DevEregControl.
+// Shared struct used by both DevFsPressureTransducers and DevEregControl.
 // Must be defined before either class so both sides of Send/Receive
 // are guaranteed to use the identical type.
 struct EregStateData {
@@ -20,7 +20,7 @@ struct EregStateData {
     float d_cont;
 };
 
-class DevFsLoxGn2Transducers : public Device {
+class DevFsPressureTransducers : public Device {
    public:
     // FW2026: PT acquisition via dual ADS131M08 ADCs (16 channels total)
     // Channels are accessed via pt_acquisition_.GetChannel(index)
@@ -28,7 +28,7 @@ class DevFsLoxGn2Transducers : public Device {
     PtAcquisition pt_acquisition_;
 
     void Setup() override {
-        Serial.println("    DevFsLoxGn2Transducers::Setup() - Starting");
+        Serial.println("    DevFsPressureTransducers::Setup() - Starting");
 
         // FW2026: Initialize ADS131M08 dual ADC system
         if (!pt_acquisition_.Begin()) {
@@ -48,7 +48,7 @@ class DevFsLoxGn2Transducers : public Device {
         ereg_state_.i_cont = 0.0f;
         ereg_state_.d_cont = 0.0f;
 
-        Serial.println("    DevFsLoxGn2Transducers::Setup() - Complete");
+        Serial.println("    DevFsPressureTransducers::Setup() - Complete");
     }
 
     void Loop() override {
@@ -79,14 +79,14 @@ class DevFsLoxGn2Transducers : public Device {
 
             switch (result) {
                 case 0:
-                    Serial.print("[GN2 TRANSDUCERS] Received FsCommandPacket, command: ");
+                    Serial.print("[PT] Received FsCommandPacket, command: ");
                     Serial.println(static_cast<int>(command_packet.command));
 
                     // Forward EREG commands to DevEregControl
                     if (command_packet.command == FsCommand::EREG_CLOSED ||
                         command_packet.command == FsCommand::EREG_STAGE_1 ||
                         command_packet.command == FsCommand::EREG_STAGE_2) {
-                        Serial.println("[GN2 TRANSDUCERS] Forwarding EREG command to DevEregControl");
+                        Serial.println("[PT] Forwarding EREG command to DevEregControl");
                         Send(DeviceType::DevEregControl, command_packet);
                     }
 
@@ -126,14 +126,16 @@ class DevFsLoxGn2Transducers : public Device {
             //
             // FW2026: PT channel mapping defined in fs_board_config.h kPtChannels[]
             // Using channels 0-5 as placeholders until Joss assigns actual functions
-            FsLoxGn2TransducersPacket fs_transducers_packet{
+            FsPressureTransducersPacket pkt{
                 .ts = micros(),
-                .oxtank_1 = pt_acquisition_.GetChannel(0).GetLatestPsi(),
-                .oxtank_2 = pt_acquisition_.GetChannel(1).GetLatestPsi(),
-                .copv_1 = pt_acquisition_.GetChannel(2).GetLatestPsi(),
-                .copv_2 = pt_acquisition_.GetChannel(3).GetLatestPsi(),
-                .pilot_pres = pt_acquisition_.GetChannel(4).GetLatestPsi(),
-                .qd_pres = pt_acquisition_.GetChannel(5).GetLatestPsi(),
+                .pt = {
+                    pt_acquisition_.GetChannel(0).GetLatestPsi(),
+                    pt_acquisition_.GetChannel(1).GetLatestPsi(),
+                    pt_acquisition_.GetChannel(2).GetLatestPsi(),
+                    pt_acquisition_.GetChannel(3).GetLatestPsi(),
+                    pt_acquisition_.GetChannel(4).GetLatestPsi(),
+                    pt_acquisition_.GetChannel(5).GetLatestPsi(),
+                },
                 .ereg_closed = ereg_state_.ereg_closed,
                 .ereg_stage_1 = ereg_state_.ereg_stage_1,
                 .ereg_stage_2 = ereg_state_.ereg_stage_2,
@@ -143,7 +145,7 @@ class DevFsLoxGn2Transducers : public Device {
                 .d_cont = ereg_state_.d_cont,
             };
 
-            SendToPi(fs_transducers_packet);
+            SendToPi(pkt);
             last_transducers_send_ms = current_ms;
         }
     }
@@ -165,7 +167,7 @@ class DevFsLoxGn2Transducers : public Device {
     PtChannel& GetEregLowerChannel() { return pt_acquisition_.GetEregLowerChannel(); }
 
    private:
-    utils::FrequencyLogger transducers_freq_logger{"Transducers"};
+    utils::FrequencyLogger transducers_freq_logger{"PressureTransducers"};
 
     EregStateData ereg_state_;
 
@@ -173,4 +175,4 @@ class DevFsLoxGn2Transducers : public Device {
     static constexpr unsigned long kTransducersPacketIntervalMs = 20;  // 50 Hz
 };
 
-REGISTER_AVIONICS_DEVICE(DevFsLoxGn2Transducers);
+REGISTER_AVIONICS_DEVICE(DevFsPressureTransducers);

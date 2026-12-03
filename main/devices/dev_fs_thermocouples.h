@@ -53,20 +53,21 @@ class DevFsThermocouples : public Device {
 
         // Rate limit packet transmission
         if (current_ms - last_packet_send_time_ >= kPacketSendIntervalMs) {
-            // Build packet with all 6 TC readings
-            // Map TC channels to packet fields based on physical assignment
-            // TC1 = gn2_internal, TC2 = gn2_external, TC3 = lox_upper, TC4 = lox_lower
-            FsThermocouplesPacket thermo_packet{
+            // Build packet with TC1-TC4 (25-byte legacy format)
+            // TC channel assignments defined in fs_board_config.h
+            FsThermocouplesPacket pkt{
                 .ts = micros(),
-                .gn2_internal_celsius = CoalesceNaN(tc_acquisition_.GetChannel(0).GetLatestTempCelsius()),
-                .gn2_external_celsius = CoalesceNaN(tc_acquisition_.GetChannel(1).GetLatestTempCelsius()),
-                .lox_upper_celsius = CoalesceNaN(tc_acquisition_.GetChannel(2).GetLatestTempCelsius()),
-                .lox_lower_celsius = CoalesceNaN(tc_acquisition_.GetChannel(3).GetLatestTempCelsius()),
+                .tc_c = {
+                    CoalesceNaN(tc_acquisition_.GetChannel(0).GetLatestTempCelsius()),
+                    CoalesceNaN(tc_acquisition_.GetChannel(1).GetLatestTempCelsius()),
+                    CoalesceNaN(tc_acquisition_.GetChannel(2).GetLatestTempCelsius()),
+                    CoalesceNaN(tc_acquisition_.GetChannel(3).GetLatestTempCelsius()),
+                },
                 .dummy = 0,
             };
 
-            // Send to DevFsLoxGn2Transducers for forwarding to Pi
-            Send(DeviceType::DevFsLoxGn2Transducers, thermo_packet);
+            // Send to DevFsPressureTransducers for forwarding to Pi
+            Send(DeviceType::DevFsPressureTransducers, pkt);
             last_packet_send_time_ = current_ms;
         }
     }

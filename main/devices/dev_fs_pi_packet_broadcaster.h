@@ -1,4 +1,5 @@
 #include "avionics.h"
+#include "fs_board_config.h"
 #include "packets.h"
 #include "utils.h"
 
@@ -8,8 +9,7 @@ class DevFsPiPacketBroadcaster : public Device {
    public:
     void Setup() override {
         Serial.println("    DevFsPiPacketBroadcaster::Setup() - Starting");
-        Serial2.begin(kPiSerialBaud, SERIAL_8N1, kPiSerialRxPin,
-                      kPiSerialTxPin);
+        Serial2.begin(kPiUartBaud, SERIAL_8N1, kPiUartRxPin, kPiUartTxPin);
         Serial.println("    DevFsPiPacketBroadcaster::Setup() - Complete");
     }
 
@@ -17,15 +17,20 @@ class DevFsPiPacketBroadcaster : public Device {
         pi_packet_reader.Tick();
 
         // Forward telemetry packets from other devices to Pi
-        FsLoxGn2TransducersPacket transducers_packet;
-        FsStatePacket state_packet;
-        FsThermocouplesPacket thermo_packet;
-        CapFillPacket cap_fill_packet;
+        // Note: Receive matches by size, all packet sizes must be unique
+        FsPressureTransducersPacket transducers_packet;  // 51 bytes
+        FsStatePacket state_packet;                     // 14 bytes
+        FsThermocouplesPacket thermo_packet;           // 25 bytes
+        CapFillPacket cap_fill_packet;                  // 17 bytes
+        // FW2026: Health packets
+        FsPowerHealthPacket power_health_packet;        // 100 bytes
+        FsAnalogHealthPacket analog_health_packet;      // 89 bytes
 
         constexpr int kMaxMessagesPerLoop = 100;
         for (int i = 0; i < kMaxMessagesPerLoop; i++) {
             int result = Receive(&transducers_packet, &state_packet,
-                                 &thermo_packet, &cap_fill_packet);
+                                 &thermo_packet, &cap_fill_packet,
+                                 &power_health_packet, &analog_health_packet);
             if (result == -1) break;
 
             switch (result) {
@@ -40,6 +45,12 @@ class DevFsPiPacketBroadcaster : public Device {
                     break;
                 case 3:
                     SendToPi(cap_fill_packet);
+                    break;
+                case 4:
+                    SendToPi(power_health_packet);
+                    break;
+                case 5:
+                    SendToPi(analog_health_packet);
                     break;
             }
         }
@@ -74,8 +85,8 @@ class DevFsPiPacketBroadcaster : public Device {
             Serial.println("[PI RX] Sending to DevEregControl (local)");
             Send(DeviceType::DevEregControl, *command_packet);
 
-            Serial.println("[PI RX] Sending to DevFsLoxGn2Transducers (local)");
-            Send(DeviceType::DevFsLoxGn2Transducers, *command_packet);
+            Serial.println("[PI RX] Sending to DevFsPressureTransducers (local)");
+            Send(DeviceType::DevFsPressureTransducers, *command_packet);
 
             // Send to relays (ESP-NOW for now, will be UART later)
             Serial.println("[PI RX] Sending to DevFsRelays");

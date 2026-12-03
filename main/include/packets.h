@@ -84,15 +84,10 @@ struct FsStatePacket {
     bool igniter_backup;     // 1 byte
 };
 
-// size: 51 bytes
-struct FsLoxGn2TransducersPacket {
+// size: 51 bytes - Combined PT readings + eReg state
+struct FsPressureTransducersPacket {
     uint64_t ts;           // 8 bytes
-    float oxtank_1;        // 4 bytes
-    float oxtank_2;        // 4 bytes
-    float copv_1;          // 4 bytes
-    float copv_2;          // 4 bytes
-    float pilot_pres;      // 4 bytes
-    float qd_pres;         // 4 bytes
+    float pt[6];           // 24 bytes - PT channels (assignment in fs_board_config.h)
     bool ereg_closed;      // 1 byte
     bool ereg_stage_1;     // 1 byte
     bool ereg_stage_2;     // 1 byte
@@ -101,16 +96,15 @@ struct FsLoxGn2TransducersPacket {
     float i_cont;          // 4 bytes
     float d_cont;          // 4 bytes
 };
+static_assert(sizeof(FsPressureTransducersPacket) == 51, "FsPressureTransducersPacket size mismatch");
 
-// size: 25 bytes
+// size: 25 bytes - 4 TC channels (legacy format, see FsTcsPacket for 6-channel version)
 struct FsThermocouplesPacket {
-    uint64_t ts;                   // 8 bytes
-    float gn2_internal_celsius;    // 4 bytes
-    float gn2_external_celsius;    // 4 bytes
-    float lox_upper_celsius;       // 4 bytes
-    float lox_lower_celsius;       // 4 bytes
-    uint8_t dummy;                 // 1 byte (for unique packet size)
+    uint64_t ts;        // 8 bytes
+    float tc_c[4];      // 16 bytes - TC1-TC4 temperatures in Celsius
+    uint8_t dummy;      // 1 byte (for unique packet size)
 };
+static_assert(sizeof(FsThermocouplesPacket) == 25, "FsThermocouplesPacket size mismatch");
 
 // size: 17 bytes
 struct CapFillPacket {
@@ -126,7 +120,7 @@ struct CapFillPacket {
 // All packet sizes MUST remain unique. The PacketType enum below is for
 // internal ESP routing only - do NOT require it on the Pi link.
 //
-// Packet sizes: 8, 10, 14, 17, 25, 27, 37, 51, 72, 200, 252 bytes
+// Packet sizes: 8, 10, 14, 17, 25, 27, 37, 51, 72, 89, 100, 200, 252 bytes
 
 // Internal packet type identifiers (optional - for ESP-side routing)
 enum class PacketType : uint8_t {
@@ -204,6 +198,86 @@ struct FsCommandAckPacket {
     uint32_t ms_since_boot;  // 4 bytes - ESP uptime
 };
 static_assert(sizeof(FsCommandAckPacket) == 8, "FsCommandAckPacket size mismatch");
+
+// ===== HEALTH PACKETS (Plan Section 3.5) =====
+
+// Link statistics per port
+struct LinkStats {
+    uint32_t rx_frames;      // 4 bytes
+    uint16_t crc_err;        // 2 bytes
+    uint16_t framing_err;    // 2 bytes
+    uint16_t tx_drop;        // 2 bytes
+    uint16_t seq_gaps;       // 2 bytes
+    uint16_t ms_since_rx;    // 2 bytes
+};
+static_assert(sizeof(LinkStats) == 14, "LinkStats size mismatch");
+
+// size: 100 bytes - FsPower health (INA237, continuity, eReg PGOOD)
+// Sent at 1 Hz + on fault edges (≤10 Hz)
+struct FsPowerHealthPacket {
+    uint64_t ts;                 // 8 bytes
+    uint8_t flags;               // 1 byte - bit0 = provisional build
+    // INA237 readings
+    uint16_t vbus_mv;            // 2 bytes - bus voltage
+    int32_t ibus_ma;             // 4 bytes - bus current (signed)
+    uint32_t power_mw;           // 4 bytes - power
+    int16_t die_temp_c10;        // 2 bytes - die temp × 10
+    uint16_t diag_alrt;          // 2 bytes - raw DIAG_ALRT register
+    // Continuity (12 channels via mux)
+    uint16_t valve_cont_mv[12];  // 24 bytes - raw continuity mV
+    uint16_t valve_cont_ok;      // 2 bytes - bit N = valve N continuity OK
+    uint16_t valve_en_readback;  // 2 bytes - bit N = valve N enable pin state
+    // eReg monitoring
+    int16_t ereg_imon_ma[2];     // 4 bytes - eReg current × 2
+    uint8_t ereg_pwr_en;         // 1 byte - bits 0-1 = pwr enable states
+    uint8_t ereg_pgood;          // 1 byte - bits 0-1 = PGOOD states
+    uint8_t ereg_pgood_falls[2]; // 2 bytes - falling edge counters (saturating)
+    // System
+    uint8_t reset_reason;        // 1 byte
+    uint32_t uptime_ms;          // 4 bytes
+    uint32_t min_free_heap;      // 4 bytes
+    // Link stats (PI, ANALOG ports)
+    LinkStats link_pi;           // 14 bytes
+    LinkStats link_analog;       // 14 bytes
+    uint16_t cmds_ok;            // 2 bytes
+    uint16_t cmds_rejected;      // 2 bytes
+};
+static_assert(sizeof(FsPowerHealthPacket) == 100, "FsPowerHealthPacket size mismatch");
+
+// size: 89 bytes - FsAnalog health (rails, ADC status)
+// Sent at 1 Hz + on fault edges (≤10 Hz)
+struct FsAnalogHealthPacket {
+    uint64_t ts;                 // 8 bytes
+    uint8_t flags;               // 1 byte - bit0 = provisional build
+    // Rail monitoring (IO5/6/7)
+    uint16_t rail_pin_mv[3];     // 6 bytes - raw ADC readings
+    uint16_t rail_est_mv[3];     // 6 bytes - estimated bus voltage (0 if not divider)
+    uint8_t rail_good;           // 1 byte - bits 0-2 = rail OK
+    uint8_t rail_falls[3];       // 3 bytes - falling edge counters (saturating)
+    // PT ADC status
+    uint16_t pt_present_mask;    // 2 bytes - bit N = PT N in valid range
+    uint16_t ads131_status[2];   // 4 bytes - status words
+    uint16_t ads131_spi_crc_err[2]; // 4 bytes
+    uint32_t pt_samples_total;   // 4 bytes
+    uint16_t pt_drdy_overrun;    // 2 bytes
+    uint16_t pt_raw_tx_drop;     // 2 bytes
+    // TC ADC status
+    uint8_t ads124_status;       // 1 byte
+    uint8_t tc_open_mask;        // 1 byte - bit N = TC N open
+    // Temperatures
+    int16_t cjc_c10;             // 2 bytes - CJC temp × 10
+    int16_t ads124_temp_c10;     // 2 bytes - ADS124S08 internal temp × 10
+    int16_t esp_temp_c10;        // 2 bytes - ESP internal temp × 10
+    // System
+    uint8_t reset_reason;        // 1 byte
+    uint32_t uptime_ms;          // 4 bytes
+    uint32_t min_free_heap;      // 4 bytes
+    // Link stats (POWER, CAPFILL, AUX ports)
+    LinkStats link_power;        // 14 bytes
+    LinkStats link_capfill;      // 14 bytes
+    uint8_t padding;             // 1 byte for unique size
+};
+static_assert(sizeof(FsAnalogHealthPacket) == 89, "FsAnalogHealthPacket size mismatch");
 
 #pragma pack(pop)
 
