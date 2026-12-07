@@ -1,24 +1,9 @@
-[submodule "components/Adafruit_Sensor/Adafruit_Sensor"]
-	path = components/Adafruit_Sensor/Adafruit_Sensor
-	url = https://github.com/adafruit/Adafruit_Sensor.git
-[submodule "components/Adafruit_ADS1X15/Adafruit_ADS1X15"]
-	path = components/Adafruit_ADS1X15/Adafruit_ADS1X15
-	url = https://github.com/adafruit/Adafruit_ADS1X15.git
-[submodule "components/Adafruit_BusIO/Adafruit_BusIO"]
-	path = components/Adafruit_BusIO/Adafruit_BusIO
-	url = https://github.com/adafruit/Adafruit_BusIO.git
 [submodule "components/ESP32Servo/ESP32Servo"]
 	path = components/ESP32Servo/ESP32Servo
 	url = https://github.com/madhephaestus/ESP32Servo.git
 [submodule "components/FDC2214/FDC2214"]
 	path = components/FDC2214/FDC2214
 	url = https://github.com/zharijs/FDC2214.git
-[submodule "components/SparkFun_MCP9600_Arduino_Library/SparkFun_MCP9600_Arduino_Library"]
-	path = components/SparkFun_MCP9600_Arduino_Library/SparkFun_MCP9600_Arduino_Library
-	url = https://github.com/sparkfun/SparkFun_MCP9600_Arduino_Library.git
-[submodule "ADS131M08_ESP32"]
-	path = ADS131M08_ESP32
-	url = https://github.com/WiseZenn/ADS131M08_ESP32.git
 [submodule "components/ADS131M08_ESP32/ADS131M08_ESP32"]
 	path = components/ADS131M08_ESP32/ADS131M08_ESP32
 	url = https://github.com/WiseZenn/ADS131M08_ESP32.git

@@ -119,7 +119,7 @@ class DevFsAnalogHealth : public Device {
         }
     }
 
-    // Called by DevFsLoxGn2Transducers to update PT stats
+    // Called by DevFsPressureTransducers to update PT stats
     void UpdatePtStats(uint16_t present_mask, uint16_t crc_err_0, uint16_t crc_err_1,
                        uint32_t samples_total, uint16_t drdy_overrun) {
         pt_present_mask_ = present_mask;

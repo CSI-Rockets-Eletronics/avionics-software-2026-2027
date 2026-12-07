@@ -109,7 +109,7 @@ class DevCapFill : public Device {
             .board_temp = static_cast<int8_t>(board_temp_c),
         };
 
-        // Send via ESP-NOW to gn2transducers node
+        // Send to pressure transducers device
         Send(DeviceType::DevFsPressureTransducers, cap_fill_packet);
 
         freq_logger.Tick();
@@ -418,8 +418,7 @@ class DevCapFill : public Device {
     static const uint8_t kPacketDelimeter1 = 0b10101010;
     static const uint8_t kPacketDelimeter2 = 0b01010101;
 
-    // Loop timing - reduced from 100 Hz to 20 Hz to prevent ESP-NOW queue overflow
-    // 20 Hz is still more than adequate for tank fill level monitoring
+    // Loop timing - 20 Hz update rate for fill level monitoring
     static const int kLoopDelayMs = 50;  // 20 Hz update rate (was 10ms/100Hz)
 
     // ===== Member Variables =====
